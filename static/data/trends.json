@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-02T00:13:15.660Z",
+ "generated": "2026-12-02T03:41:04.320Z",
  "season": 2026,
  "about": "Backfill points reconstruct roster composition at monthly checkpoints, valued at the prices on the day the backfill ran. Bake points are live snapshots. Values = players + future picks (FantasyCalc superflex 0.5 PPR).",
  "teams": {
@@ -5558,8 +5558,8 @@
     "1": {
      "rank": 8,
      "valueRank": 3,
-     "value": 75475,
-     "playoffPct": 1.3,
+     "value": 75663,
+     "playoffPct": 1.5,
      "wins": 10,
      "losses": 14,
      "ties": 0
@@ -5567,7 +5567,7 @@
     "2": {
      "rank": 3,
      "valueRank": 2,
-     "value": 83985,
+     "value": 83905,
      "playoffPct": 100,
      "wins": 17,
      "losses": 7,
@@ -5576,8 +5576,8 @@
     "3": {
      "rank": 6,
      "valueRank": 10,
-     "value": 58088,
-     "playoffPct": 88.9,
+     "value": 58222,
+     "playoffPct": 88.4,
      "wins": 14,
      "losses": 10,
      "ties": 0
@@ -5585,7 +5585,7 @@
     "4": {
      "rank": 11,
      "valueRank": 9,
-     "value": 61818,
+     "value": 62179,
      "playoffPct": 0,
      "wins": 3,
      "losses": 21,
@@ -5594,7 +5594,7 @@
     "5": {
      "rank": 4,
      "valueRank": 8,
-     "value": 67199,
+     "value": 67102,
      "playoffPct": 100,
      "wins": 18,
      "losses": 6,
@@ -5603,7 +5603,7 @@
     "6": {
      "rank": 2,
      "valueRank": 6,
-     "value": 73873,
+     "value": 74054,
      "playoffPct": 100,
      "wins": 19,
      "losses": 5,
@@ -5612,7 +5612,7 @@
     "7": {
      "rank": 7,
      "valueRank": 4,
-     "value": 75383,
+     "value": 75406,
      "playoffPct": 0,
      "wins": 11,
      "losses": 13,
@@ -5621,7 +5621,7 @@
     "8": {
      "rank": 5,
      "valueRank": 5,
-     "value": 74340,
+     "value": 74389,
      "playoffPct": 100,
      "wins": 15,
      "losses": 9,
@@ -5630,7 +5630,7 @@
     "9": {
      "rank": 1,
      "valueRank": 1,
-     "value": 94314,
+     "value": 94582,
      "playoffPct": 100,
      "wins": 17,
      "losses": 7,
@@ -5639,8 +5639,8 @@
     "10": {
      "rank": 9,
      "valueRank": 7,
-     "value": 68984,
-     "playoffPct": 9.8,
+     "value": 69193,
+     "playoffPct": 10.1,
      "wins": 10,
      "losses": 14,
      "ties": 0
@@ -5648,7 +5648,7 @@
     "11": {
      "rank": 12,
      "valueRank": 11,
-     "value": 54004,
+     "value": 54091,
      "playoffPct": 0,
      "wins": 1,
      "losses": 23,
@@ -5657,7 +5657,7 @@
     "12": {
      "rank": 10,
      "valueRank": 12,
-     "value": 50872,
+     "value": 51409,
      "playoffPct": 0,
      "wins": 9,
      "losses": 15,
