@@ -119,3 +119,23 @@ export const renderRoast = (knowledge, commentary, mode = "worst") => {
   const tail = tied ? `_Dead heat with ${second.name} (${second.w}-${second.l}${second.takeover ? ` since ${second.since}` : ""}${second.eff != null ? `, ${pct(second.eff)} lineups` : ""}) - ${top.name}${/s$/i.test(top.name) ? "'" : "'s"} ${mode === "best" ? "better" : "worse"} win % breaks the tie._` : second ? `_Runner-up: ${second.name} (${second.w}-${second.l}${second.takeover ? ` since ${second.since}` : ""}${second.eff != null ? `, ${pct(second.eff)} lineups` : ""}). ${mode === "best" ? "Humble brags welcome." : "Numbers don't lie; feelings may vary."}_` : "";
   return `${head}\n${body}${tail ? `\n${tail}` : ""}`;
 };
+
+// "on a scale of 1 to 10, how dumb is Ben?" - one team's scorecard, rated 1-10
+export const personRoastIntent = (text) => {
+  const q = String(text || "").toLowerCase();
+  if (/\b(bet|bets|leg|legs|parlay|odds|line|lock)\b/.test(q.replace(/parlay builder/g, ""))) return null;
+  if (/\b(dumb|dumbest|stupid|idiot|clueless|moron|bum|clown|bad (?:owner|manager|gm))\b/.test(q)) return "worst";
+  if (/\b(smart|smartest|genius|sharp|good (?:owner|manager|gm)|goat)\b/.test(q)) return "best";
+  if (/\b(scale of|out of 10|rate)\b/.test(q)) return "worst";
+  return null;
+};
+export const renderTeamRoast = (knowledge, commentary, team, mode = "worst") => {
+  const ranked = rankFranchises(franchiseStats(knowledge, commentary));
+  const i = ranked.findIndex((r) => r.name.toLowerCase() === String(team).toLowerCase());
+  if (i < 0) return null;
+  const n = ranked.length, r = ranked[i];
+  const dumb = Math.round(1 + (9 * (n - 1 - i)) / (n - 1)); // dumbest = 10, smartest = 1
+  const score = mode === "best" ? 11 - dumb : dumb;
+  const head = `🧠 *${r.name}: ${score}/10 on the ${mode === "best" ? "smart" : "dumb"} scale* - ${mode === "best" ? `${ordinal(n - i)} smartest` : `${ordinal(i + 1)} dumbest`} of ${n}, by the numbers.`;
+  return `${head}\n${evidence(r, n, mode).map((l) => `• ${l}`).join("\n")}\n_${score >= 8 ? "The data has spoken." : score >= 5 ? "Middle of the pack - could be worse, could be Toilet Bowl." : "Honestly? Not the problem."}_`;
+};

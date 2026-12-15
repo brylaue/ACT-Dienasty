@@ -193,6 +193,34 @@ try {
     });
   }
 
+  // ── this season's real questions ──
+  {
+    const ASK = { ts: "1790320000.000100", user: TIM, text: "Was I the best bettor?" };
+    setState([ASK, ...BASE], { aiText: "should not be used" });
+    await t("bare '@Parlay Builder' right after a question answers that question (Tim, Dec 15)", async () => {
+      await post(msg(TIM, `<@${SELF}>`, { ts: "1790320000.000200" }));
+      return /^📒 \*\d{4} leg records\*/.test(replies()[0]?.body.text || "");
+    });
+    setState(BASE, { aiText: "should not be used" });
+    await t("bare '@Parlay Builder' out of the blue → the help card", async () => { await post(msg(TIM, `<@${SELF}>`, { ts: "1790320000.000300" })); return /^Here's what I do:/.test(replies()[0]?.body.text || ""); });
+    setState(BASE, { aiText: "should not be used" });
+    await t("'on a scale of 1 to 10, how dumb is @Tim?' → his team's scorecard", async () => { await post(msg(LEE, `<@${SELF}> on a scale of 1 to 10, how dumb is <@${TIM}>?`, { ts: "1790320000.000400" })); return /^🧠 \*Crab Boilers: \d+\/10 on the dumb scale\*/.test(replies()[0]?.body.text || ""); });
+    setState(BASE, { aiText: "Hockenson's run about 85% of snaps since Week 10 - yes, he's the TE1." });
+    await t("football question ('is Hockenson TE1 down the stretch?') → answered, with web search offered to the model", async () => {
+      await post(msg(TIM, `<@${SELF}> - is hockenson TE1 down the stretch?`, { ts: "1790320000.000500" }));
+      const req = calls().find((c) => c.method === "anthropic.messages");
+      return /TE1/.test(replies()[0]?.body.text || "") && req?.body?.tools?.[0]?.type === "web_search_20250305";
+    });
+    const LEG = { ts: "1790320000.000600", user: TIM, text: "Kyren Williams anytime TD" };
+    const RM = { ts: "1790320000.000700", user: TIM, text: `<@${SELF}> remove my leg` };
+    setState([RM, LEG, ...BASE]);
+    await t("'@bot remove my leg' → leg off the board, confirmed", async () => {
+      await post(msg(TIM, RM.text, { ts: RM.ts }));
+      const upd = calls().find((c) => c.method === "chat.update");
+      return /Done - \*Crab Boilers\* is off the board/.test(replies()[0]?.body.text || "") && (!upd || !/Crab Boilers\* — Kyren/.test(upd.body.text));
+    });
+  }
+
   // ── a leg that can't be played: Bills on a bye ──
   const BYE_NOW = { ...BYE_MSG, ts: "1790199000.000100" }; // the Maniacs, "Buffalo to cover against the Chargers"
   setState([BYE_NOW, ...BASE]);

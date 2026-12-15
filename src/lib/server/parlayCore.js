@@ -43,8 +43,11 @@ export const looksLikeLeg = (t) => t.length <= 90 && !/\?/.test(t) && !chatty(t)
   - latest per team wins
   messages: top-level channel messages; replies: array of thread-reply messages
 */
+// "remove my leg", "scratch it", "Parlay builder remove it" - pull a team's leg off the board
+export const isRemoval = (text) => /^(?:pls |please )?(?:remove|scratch|cancel|delete|drop|pull|withdraw|nix|take (?:off|down)|kill)\s+(?:it|my (?:leg|bet|pick)|mine|that|that one|me|my (?:leg|bet|pick) off)(?:\s+(?:off|out|down|please|pls))?\s*[.!]*$/i.test(stripAddress(text))
+  || /^(?:take me off|i'?m out|scratch me|count me out)(?: this week)?\s*[.!]*$/i.test(stripAddress(text));
 export const collectLegsDetailed = ({ messages, replies = [], allTeams, teamOfUser, check = null, beforeMs = null }) => {
-  const legs = {}, rejected = [];
+  const legs = {}, rejected = [], removals = [];
   const consider = (team, leg, ts, msg) => {
     if (!team || !leg || leg.length < 3 || /\?$/.test(leg)) return;
     if (beforeMs != null && Number(ts) * 1000 > beforeMs) return;              // posted after the lock: never on the slip
@@ -60,6 +63,7 @@ export const collectLegsDetailed = ({ messages, replies = [], allTeams, teamOfUs
     if (msg.bot_id || msg.subtype) return;
     const team = teamOfUser(msg.user);
     if (!team) return;
+    if (isRemoval(text)) { if (beforeMs == null || Number(msg.ts) * 1000 <= beforeMs) removals.push({ team, ts: msg.ts }); return; }
     let leg = cleanLeg(text);
     // "Chiefs ML for me. ill send pic of hard copy ticket soon" - the bet, then chat: take the first sentence
     if (!looksLikeLeg(leg) && /[.!\n]/.test(text)) { const first = cleanLeg(text.split(/(?<=[.!])\s+|\n+/)[0].replace(/[.!]+$/, "")); if (looksLikeLeg(first)) leg = first; }
@@ -67,6 +71,7 @@ export const collectLegsDetailed = ({ messages, replies = [], allTeams, teamOfUs
   };
   for (const m of messages) parse(m, false);
   for (const m of replies) parse(m, true);
+  for (const r of removals) if (legs[r.team] && Number(legs[r.team].ts) < Number(r.ts)) delete legs[r.team]; // a later post brings it back
   // a rejected post only matters while it is the team's latest word: a newer valid leg supersedes it
   return { legs, rejected: rejected.filter((r) => !legs[r.team] || Number(r.ts) > Number(legs[r.team].ts)) };
 };
@@ -317,6 +322,14 @@ export const PARLAY_RULES = `How the Parlay Builder works:
 - Results: after it settles, reply "hit" or "miss" under the lock notice; the bot keeps the season record and shows it in each opener.
 - Cadence: opener Tuesday 10am ET, reminder 24h before the deadline (tagging whoever's missing), lock at the deadline (it moves earlier if a leg is added for an earlier game). Runs regular season only.`;
 
+export const HELP_TEXT = [
+  "Here's what I do:",
+  "• *Log your leg* - just post the bet (\"Vikings ML\"). Post again to change it; *remove my leg* to pull it. For someone else: `🎯 LEG | Their Team | the leg`.",
+  "• *This week* - _status_, _what are the lines?_, _who's missing?_, _when does it lock?_, _any legs tonight?_, _who's placing?_",
+  "• *Results* - _what hit last week?_, _what's my record?_, _everyone's record_, _was I the best bettor?_, _season record_",
+  "• *The league* - rules, trades, drafts, history (I ask The Oracle); _who's the dumbest owner?_ for a roast with receipts",
+  "• *Football* - quick takes on players and news; I'll look it up. I won't pick your leg for you.",
+].join("\n");
 const ADDRESS = /^\s*(?:hey|hi|hello|yo|ok|okay|alright|oi)?[,!\s]*@?\s*parlay\s*(?:builder|bot)\b[,:!\s]*/i;
 const MENTIONED_ANYWHERE = /\b(?:parlay\s*(?:builder|bot)|the bot|slack bot)\b/i;
 const INTENT = {
@@ -380,6 +393,13 @@ export const answerParlayQuestion = (rawText, ctx) => {
   const open = ctx.week != null, locked = open && !!ctx.locked; // locked: the week's slip is final
   const notOpen = "This week's parlay hasn't opened yet - the opener posts Tuesday at 10am ET (Wednesday on kickoff week).";
   const lockedLine = `Week ${ctx.week} is locked - the final slip is pinned up top (🔒 bookmark too).`;
+  if (!q.trim()) return { text: HELP_TEXT, leg: null }; // just "@Parlay Builder"
+  if (isRemoval(q)) {
+    if (!open) return { text: notOpen, leg: null };
+    if (locked) return { text: `${lockedLine} Too late to pull a leg - talk to *${ctx.placerName || "the placer"}*.`, leg: null };
+    if (!ctx.askerTeam) return { text: "I don't know which team you are - ask Bryan to add you to the manager map.", leg: null };
+    return { text: legs[ctx.askerTeam] ? `Couldn't pull *${ctx.askerTeam}*'s leg (${legOf(ctx.askerTeam)}) - try again, or just post a new bet to replace it.` : `Done - *${ctx.askerTeam}* is off the board. Post a new bet any time before the lock (*${ctx.deadlineLabel}*), or the placer picks for you.`, leg: null };
+  }
   const legText = cleanLeg(q);
   if (!INTENT.help.test(q) && looksLikeLeg(legText) && !/\?/.test(q)) {
     if (locked) return { text: renderLateLeg({ week: ctx.week, team: ctx.askerTeam, placerName: ctx.placerName, leg: legText }), leg: null };
@@ -392,7 +412,7 @@ export const answerParlayQuestion = (rawText, ctx) => {
   if (INTENT.late.test(q)) return { text: locked ? `${lockedLine} *${ctx.placerName || "The placer"}* picks for anyone who missed it - no appeals.` : `If your leg isn't in by the lock${open ? ` (*${ctx.deadlineLabel}*)` : ""}, the placer picks it for you - no appeals. Post it now and you can still change it later.`, leg: null };
   if (INTENT.report.test(q)) return { text: `After the parlay settles, reply *hit* or *miss* under the lock notice. I keep the season record and show it in every Tuesday opener.`, leg: null };
   if (INTENT.how.test(q) && !INTENT.mine.test(q)) return { text: PARLAY_RULES, leg: null };
-  if (INTENT.help.test(q)) return { text: `Post your bet in the channel and I log it (e.g. "Vikings ML"). Ask me things like *who's missing?*, *status*, *deadline?*, *who's placing?*, *record?*, *my leg?*. Entering for someone else: \`🎯 LEG | Their Team | the leg\`.`, leg: null };
+  if (INTENT.help.test(q)) return { text: HELP_TEXT, leg: null };
   if (INTENT.mine.test(q)) {
     if (!ctx.askerTeam) return { text: "I don't have you mapped to a team - ask Bryan to add you.", leg: null };
     const l = legOf(ctx.askerTeam);

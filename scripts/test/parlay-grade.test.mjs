@@ -243,5 +243,16 @@ await t("D/ST: no box yet → pending, not ❓", () => g("Ravens D/ST anytime TD
 await t("slip: a leg locked with a 'Jk change to' prefix grades as the bet", () => G.parseSlipNotice(":lock: *Week 11 legs are locked* — 1/12 in.\n• *Crab Boilers* — Jk change to Josh Downs over 38.5 yards (n/a) _→ 39+ scrimmage yds_").legs[0].leg === "Josh Downs over 38.5 yards");
 await t("price: plain 'yards' looks in the receiving and rushing markets", () => P.marketsFor(P.parseProp("Josh Downs over 38.5 yards", "Josh Downs")).includes("player_reception_yds"));
 
+// ── "on a scale of 1 to 10, how dumb is Ben?" ──
+{
+  const R = await import("../../src/lib/server/parlayRoast.js");
+  const k = JSON.parse(readFileSync(join(here, "../../static/data/knowledge.json"), "utf8"));
+  await t("person roast intent: dumb / scale of / smart; not parlay talk", () => R.personRoastIntent("on a scale of 1 to 10, how dumb is Ben?") === "worst" && R.personRoastIntent("how smart is Lee") === "best" && R.personRoastIntent("rate Tim out of 10") === "worst" && R.personRoastIntent("is Ben's leg dumb") === null);
+  const names = R.rankFranchises(R.franchiseStats(k, {})).map((r) => r.name);
+  const dumbest = R.renderTeamRoast(k, {}, names[0]), smartest = R.renderTeamRoast(k, {}, names[names.length - 1]);
+  await t("scorecard: dumbest team rates 10/10 dumb, smartest 1/10, with receipts", () => new RegExp(`^🧠 \\*${names[0]}: 10/10 on the dumb scale\\* - 1st dumbest of`).test(dumbest) && /1\/10 on the dumb scale/.test(smartest) && /• .*\d+-\d+/.test(dumbest));
+  await t("scorecard: unknown team → null", () => R.renderTeamRoast(k, {}, "Nope") === null);
+}
+
 console.log(`parlay-grade: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

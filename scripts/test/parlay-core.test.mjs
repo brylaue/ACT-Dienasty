@@ -349,5 +349,17 @@ t("leg: 'Jk change to Josh Downs over 38.5 yards' reads as the bet", () => core.
 // the season sign-off repeated every 15 min (Dec 15): the guard didn't match "wrap on the 2026 Parlay Builder"
 t("weekFlags: the year-stamped sign-off counts as posted", () => core.weekFlags([{ ts: "1", bot_id: "B", text: "🏁 That's a wrap on the 2026 Parlay Builder - 14 weeks of legs" }], 0).signoff === true);
 
+// ── questions people actually asked the bot this season ──
+{
+  t("removal: 'Parlay builder remove it' / 'remove my leg' / 'scratch it' / 'take me off'", () => ["Parlay builder remove it", "remove my leg", "scratch it", "take me off"].every(core.isRemoval) && !core.isRemoval("remove Bills ML") && !core.isRemoval("remove it?"));
+  const C = (messages) => core.collectLegsDetailed({ allTeams: ["A"], teamOfUser: () => "A", replies: [], messages });
+  t("removal pulls the leg; a later bet brings one back", () => !C([{ ts: "2", user: "u", text: "remove my leg" }, { ts: "1", user: "u", text: "Vikings ML" }]).legs.A && C([{ ts: "3", user: "u", text: "Bills ML" }, { ts: "2", user: "u", text: "remove my leg" }, { ts: "1", user: "u", text: "Vikings ML" }]).legs.A.leg === "Bills ML");
+  const ctx = { legs: {}, allTeams: ["A", "B"], week: 9, deadlineLabel: "Thursday 8 PM ET", askerTeam: "A" };
+  t("'remove my leg' answer", () => /^Done - \*A\* is off the board/.test(core.answerParlayQuestion("parlay builder remove my leg", ctx).text));
+  t("bare '@Parlay Builder' → the help card", () => core.answerParlayQuestion("<@UBOT>", ctx).text === core.HELP_TEXT && /everyone's record/.test(core.HELP_TEXT) && /remove my leg/.test(core.HELP_TEXT));
+  t("'what if I change my pick? did your creator account for that?'", () => /He thought of that\. Yes - just post the new bet/.test(core.answerParlayQuestion("Hey parlay builder, what if I end up changing my pick? Did your god / creator account for that?", ctx).text));
+  t("'what are the lines' → the board with odds and the parlay price", () => { const a = core.answerParlayQuestion("@Parlay Builder what are the lines", { ...ctx, legs: { A: { leg: "Vikings ML", odds: -150 }, B: { leg: "Kittle anytime TD", odds: 120 } } }).text; return /Vikings ML \(-150\)/.test(a) && /Kittle anytime TD \(\+120\)/.test(a) && /Est\. parlay/.test(a); });
+}
+
 console.log(`parlay-core: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

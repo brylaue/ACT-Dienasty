@@ -111,7 +111,7 @@ export const renderWeekLedger = (ledger, week) => {
 };
 
 // compact form for the AI's brief
-export const ledgerBrief = (ledger) => rankTeams(ledger).map((r) => `${r.team}: ${recLine(r)}; legs: ${r.legs.map((l) => `Wk${l.week} "${l.leg}" ${l.status}${l.note ? ` (${l.note})` : ""}${l.broke ? " broke it" : ""}`).join("; ")}`).join("\n");
+export const ledgerBrief = (ledger) => rankTeams(ledger).map((r, i) => `#${i + 1} ${r.team}: ${recLine(r)}; legs: ${r.legs.map((l) => `Wk${l.week} "${l.leg}" ${l.status}${l.note ? ` (${l.note})` : ""}${l.broke ? " broke it" : ""}`).join("; ")}`).join("\n");
 
 /*
   What a question about leg records is asking:

@@ -29,7 +29,7 @@ import managers from "../../../../../static/data/parlay-managers.json";
 import { parseSlipNotice } from "#lib/server/parlayGrade.js";
 import { PARLAY_RULES, addressedToBot, answerParlayQuestion, boardUnchanged, cleanLeg, isLateLeg, isLeagueQuestion, isStaleLock, lockNoticeOf, nflWeekStartMs, countdown, oracleForSlack, renderInvalidLeg, renderLateLeg, renderLockNotice, isBoard, isLockedBoard, isOpener, parseBoardHeader, reactionPlan, renderBoard, seasonRecord, shouldRefreshForEvent, stripAddress, legThreadKind } from "#lib/server/parlayCore.js";
 import { reopenWeek } from "#lib/server/parlayReopen.js";
-import { renderRoast, roastIntent } from "#lib/server/parlayRoast.js";
+import { personRoastIntent, renderRoast, renderTeamRoast, roastIntent } from "#lib/server/parlayRoast.js";
 import { CHAT_SYSTEM, buildBrief, isFollowUp, needsContext } from "#lib/server/parlayChat.js";
 import { buildLedger, ledgerBrief, ledgerIntent, renderLedger, renderTeamLedger, renderWeekLedger } from "#lib/server/parlayLedger.js";
 import { pricePropLegs, pricesFromBoard } from "#lib/server/parlayProps.js";
@@ -245,7 +245,26 @@ const loadRecord = async (ctx) => {
   }
   const resultsPosts = Object.values(repliesByTs).flat().filter((r) => r.bot_id && /^(?:📊|:bar_chart:) \*Week \d+ results\*/.test(r.text || "")).sort((a, b) => Number(a.ts) - Number(b.ts));
   const results = resultsPosts[resultsPosts.length - 1]?.text || null;
-  return { ...seasonRecord({ messages, teamOfUser: ctx.teamOfUser, repliesByTs, seed: managers.seedResults?.[String(seasonOf())] || {} }), results, resultsPosts: resultsPosts.map((r) => r.text) };
+  return { ...seasonRecord({ messages, teamOfUser: ctx.teamOfUser, repliesByTs, seed: managers.seedResults?.[String(seasonOf())] || {} }), results, resultsPosts: resultsPosts.map((r) => r.text), messages };
+};
+// who a question is about: an @-mention, a team name, or a manager's name ("how dumb is Ben?") from
+// the names Slack attaches to their posts this season
+const teamNamed = (text, ctx, seasonMessages = []) => {
+  const t = String(text || "");
+  for (const [, uid] of t.matchAll(/<@([A-Z0-9]+)(?:\|[^>]*)?>/g)) { const team = ctx.teamOfUser(uid); if (team) return team; }
+  const plain = stripAddress(t).toLowerCase();
+  const byTeam = ctx.allTeams.find((x) => new RegExp(`\\b${x.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(plain));
+  if (byTeam) return byTeam;
+  const names = new Map();
+  for (const m of [...(ctx.messages || []), ...seasonMessages]) {
+    const team = !m.bot_id && ctx.teamOfUser(m.user);
+    const p = m.user_profile;
+    if (!team || !p) continue;
+    for (const n of [p.real_name, p.display_name, p.first_name, String(p.real_name || "").split(" ")[0]]) if (n && n.length > 2) names.set(n.toLowerCase(), team);
+  }
+  if (/\bben\b/.test(plain) && !names.has("ben")) for (const [n, team] of names) if (/^benjamin\b/.test(n)) names.set("ben", team);
+  const hit = [...names.keys()].sort((a, b) => b.length - a.length).find((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(plain));
+  return hit ? names.get(hit) : null;
 };
 // every team's leg, every week, graded: results posts + hand grades (static/data/parlay-ledger.json)
 const loadLedger = async (ctx, origin, rec = null) => {
@@ -298,12 +317,14 @@ const aiAnswer = async (question, brief, draft = null) => {
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model, max_tokens: 350, system: CHAT_SYSTEM(PARLAY_RULES), messages: [{ role: "user", content }] }),
+      // web search for football questions ("is Hockenson TE1 down the stretch?"); the model decides when to use it
+      body: JSON.stringify({ model, max_tokens: 600, system: CHAT_SYSTEM(PARLAY_RULES), messages: [{ role: "user", content }], tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 2 }] }),
     });
     if (r.status === 404 || r.status === 400) { console.log(`parlay events: model ${model} unavailable (${r.status})`); continue; }
     if (!r.ok) return null;
     const d = await r.json();
-    return d.content?.find((b) => b.type === "text")?.text?.trim() || null;
+    // with web search the answer comes in several text blocks (some carry citations) - join them
+    return (d.content || []).filter((b) => b.type === "text").map((b) => b.text).join("").replace(/\n{3,}/g, "\n\n").trim() || null;
   }
   return null;
 };
@@ -318,9 +339,17 @@ const askOracle = async (origin, question) => {
 // someone spoke to the bot - answer in a thread under their message.
 // thread = the thread's messages before this one (oldest first), [] for a top-level post
 const respond = async (ev, selfUserId, ctx, origin, thread = [], followUp = false) => {
+  // just "@Parlay Builder" right after asking something ("Was I the best bettor?" ... "@Parlay Builder") → that's the question
+  if (!stripAddress(ev.text)) {
+    const prior = [...thread, ...(ctx.messages || [])].filter((m) => m.user === ev.user && !m.bot_id && Number(m.ts) < Number(ev.ts) && Number(ev.ts) - Number(m.ts) < 600 && stripAddress(m.text))
+      .sort((a, b) => Number(b.ts) - Number(a.ts))[0];
+    if (prior) ev = { ...ev, text: `<@${selfUserId}> ${prior.text}` };
+  }
   const question = stripAddress(ev.text) || ev.text;
+  const boardPrices = pricesFromBoard(ctx.board?.text);
+  const pricedLegs = Object.fromEntries(Object.entries(ctx.legs).map(([t, v]) => { const p = boardPrices[t]; const odds = p && p.leg === v.leg ? (p.tag === "no line" ? "noline" : /^[+\-−]?\d+$/.test(p.tag) ? Number(p.tag.replace("−", "-")) : null) : undefined; return [t, odds === undefined ? v : { ...v, odds }]; }));
   const a = answerParlayQuestion(ev.text, {
-    legs: ctx.legs, allTeams: ctx.allTeams, week: ctx.header?.week ?? null, placerName: ctx.header?.placerName ?? null,
+    legs: pricedLegs, allTeams: ctx.allTeams, week: ctx.header?.week ?? null, placerName: ctx.header?.placerName ?? null,
     deadlineLabel: ctx.lockMs ? etLabel(ctx.lockMs) : ctx.header?.deadlineLabel ?? "", locked: ctx.locked, checkLeg: ctx.checkLeg, gameOf: ctx.gameOf, lockMs: ctx.lockMs, nowMs: Date.now(),
     record: (/\b(record|season|tally|hit rate|standings|status|how (?:have|are) we)\b/i).test(ev.text || "") ? await loadRecord(ctx).catch(() => null) : null,
     usersByTeam: ctx.usersByTeam, askerTeam: ctx.teamOfUser(ev.user),
@@ -346,6 +375,17 @@ const respond = async (ev, selfUserId, ctx, origin, thread = [], followUp = fals
     }
   }
   // "who's the dumbest owner in the league?" - a roast with receipts from the site's baked data
+  const personMode = !followUp ? personRoastIntent(question) : null;
+  if (personMode) {
+    const rec = await loadRecord(ctx).catch(() => null);
+    const target = teamNamed(ev.text, ctx, rec?.messages || []);
+    if (target) {
+      const get = (f) => fetch(`${origin}/data/${f}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const [knowledge, commentary] = await Promise.all([get("knowledge.json"), get("commentary.json")]);
+      const out = knowledge ? renderTeamRoast(knowledge, commentary || {}, target, personMode) : null;
+      if (out) { await slack("chat.postMessage", { channel: ctx.channel, thread_ts: ev.thread_ts || ev.ts, text: out }); return `answered (roast: ${target})`; }
+    }
+  }
   const roast = unsure && !followUp ? roastIntent(question) : null;
   if (roast) {
     const get = (f) => fetch(`${origin}/data/${f}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
