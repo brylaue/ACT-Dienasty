@@ -250,7 +250,7 @@ export const weekFlags = (messages, deadlineMs) => {
       if (!flags.board) flags.board = { ts: m.ts, text: t };          // newest wins
       else if (m.pinned_to?.length) flags.staleBoards.push(m.ts);     // older pinned boards: unpin
     }
-    if (/wrap on the Parlay Builder/.test(t)) flags.signoff = true;
+    if (/wrap on the (?:\d{4} )?Parlay Builder/.test(t)) flags.signoff = true; // the sign-off says "wrap on the 2026 Parlay Builder"
   }
   return flags;
 };

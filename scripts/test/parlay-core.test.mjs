@@ -346,5 +346,8 @@ t("late leg after kickoff from the placer's own team → their call, not 'X pick
 
 t("leg: 'Jk change to Josh Downs over 38.5 yards' reads as the bet", () => core.cleanLeg("Jk change to Josh Downs over 38.5 yards") === "Josh Downs over 38.5 yards" && core.cleanLeg("Actually, Bills ML") === "Bills ML");
 
+// the season sign-off repeated every 15 min (Dec 15): the guard didn't match "wrap on the 2026 Parlay Builder"
+t("weekFlags: the year-stamped sign-off counts as posted", () => core.weekFlags([{ ts: "1", bot_id: "B", text: "🏁 That's a wrap on the 2026 Parlay Builder - 14 weeks of legs" }], 0).signoff === true);
+
 console.log(`parlay-core: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

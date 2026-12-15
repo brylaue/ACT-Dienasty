@@ -626,6 +626,10 @@ if (MODE === "tick") {
   const tuesday10 = epochFromET(monday.getFullYear(), monday.getMonth(), monday.getDate() + 1, 10);
   if (seasonOver) {
     if (nflWeek === playoffStart && now >= tuesday10 && !flags.signoff) await postSignoff(); else console.log("season over - nothing to do");
+    // repeats of the sign-off (Dec 15: posted every 15 min) - keep the first, delete the rest
+    const { messages } = await loadWeek();
+    const signoffs = messages.filter((m) => m.bot_id && /wrap on the (?:\d{4} )?Parlay Builder/.test(m.text || "")).sort((a, b) => Number(a.ts) - Number(b.ts));
+    for (const dup of signoffs.slice(1)) { await slack("chat.delete", { channel: channelID, ts: dup.ts }).catch((e) => console.log(`couldn't delete sign-off ${dup.ts}: ${e.message}`)); console.log(`deleted repeat sign-off ${dup.ts}`); }
   } else if (now >= deadline && !flags.slip) {
     await postSlip();
   } else if (now >= nagAt && now < deadline && !flags.nag && !flags.slip) { // never after this week's lock
