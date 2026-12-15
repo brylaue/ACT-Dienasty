@@ -166,6 +166,16 @@ try {
     });
   }
 
+  // ── off-season: no board, only the sign-off - a question to the bot still gets an answer (Dec 15, Tim got silence) ──
+  {
+    const SIGN = { ts: "1790300000.000100", user: SELF, bot_id: "B1", text: "🏁 That's a wrap on the 2026 Parlay Builder - 14 weeks of legs." };
+    setState([SIGN], { aiText: "No per-bettor stats this season, chief." });
+    await t("off-season: '@Parlay Builder was I the best bettor?' is answered", async () => {
+      await post(msg(TIM, `<@${SELF}> was I the best bettor?`, { ts: "1790300000.000200" }));
+      return replies().length === 1 && replies()[0].body.text.length > 0;
+    });
+  }
+
   // ── a leg that can't be played: Bills on a bye ──
   const BYE_NOW = { ...BYE_MSG, ts: "1790199000.000100" }; // the Maniacs, "Buffalo to cover against the Chargers"
   setState([BYE_NOW, ...BASE]);
