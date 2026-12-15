@@ -78,7 +78,7 @@ const UNIT = { tds: "TD", pass_tds: "passing TD", pass_yds: "passing yd", rush_y
 const plural = (n, u) => `${n} ${u}${n === 1 ? "" : u.endsWith("h") ? "es" : "s"}`;
 const scoreLine = (g) => `${g.away.abbr} ${g.score[g.away.abbr]}-${g.score[g.home.abbr]} ${g.home.abbr}${g.final ? ", final" : ""}`;
 
-const findPlayer = (box, name, team) => {
+export const findPlayer = (box, name, team) => {
   if (!box) return null;
   const want = norm(name), all = Object.values(box.players);
   const pool = team ? all.filter((p) => p.team === team) : all;
@@ -114,7 +114,7 @@ export const gradeLeg = (leg, slate, { boxes = {}, playerTeams = {} } = {}) => {
     if (prop.vague) return { status: "manual", note: "no number on the line" };
     if (!box) return { status: "pending", note: "box score not in yet" };
     const p = findPlayer(box, info.name, info.teams[0]);
-    if (!p) return box.final ? { status: "manual", note: `no stats for ${info.name} (inactive?)` } : { status: "pending", note: `${info.name} hasn't recorded a stat yet` };
+    if (!p) return box.final ? { status: "void", note: `${info.name} didn't play`, unseen: info.name } : { status: "pending", note: `${info.name} hasn't recorded a stat yet` }; // sportsbooks void a prop on a player who sits; unseen → the bot double-checks every box first
     const val = STAT[prop.stat](p), u = UNIT[prop.stat];
     const done = box.final || g.final;
     if (prop.dir === "under") {
@@ -175,14 +175,14 @@ export const gradeSlip = (slip, slate, opts = {}) => {
   let breakers = misses.filter((l) => (opts.breakers || []).includes(l.team));
   if (!breakers.length && misses.length) { const first = Math.min(...misses.map((l) => l.kickoffMs)); breakers = misses.filter((l) => l.kickoffMs === first); }
   for (const l of breakers) l.broke = true;
-  const allDecided = legs.every((l) => ["hit", "push"].includes(l.status));
+  const allDecided = legs.every((l) => ["hit", "push", "void"].includes(l.status));
   const verdict = misses.length ? "miss" : allDecided && !slip.placerPicks.length && legs.length ? "hit" : null;
-  return { week: slip.week, legs, placerPicks: slip.placerPicks, verdict, breakers, alsoMissed: misses.filter((l) => !l.broke), bustedBy: breakers[0] || null, counts: { hit: count("hit"), miss: count("miss"), push: count("push"), pending: count("pending"), manual: count("manual") } };
+  return { week: slip.week, legs, placerPicks: slip.placerPicks, verdict, breakers, alsoMissed: misses.filter((l) => !l.broke), bustedBy: breakers[0] || null, counts: { hit: count("hit"), miss: count("miss"), push: count("push"), void: count("void"), pending: count("pending"), manual: count("manual") } };
 };
 // teams a previous results post marked 💥 (Slack may spell it :boom:)
 export const breakersFromResults = (text) => [...String(text || "").matchAll(/^(?:💥|:boom:) \*(.+?)\* — /gm)].map((m) => m[1]);
 
-const ICON = { broke: "💥", hit: "✅", miss: "❌", push: "➖", pending: "⏳", manual: "❓" };
+const ICON = { broke: "💥", hit: "✅", miss: "❌", push: "➖", void: "🚫", pending: "⏳", manual: "❓" };
 // Slack stores emoji as :shortcodes: in message text, so match either spelling
 export const isResultsPost = (text, week) => new RegExp(`^(?:📊|:bar_chart:) \\*Week ${week} results\\*`).test(String(text || ""));
 export const isVerdictPost = (text, week) => new RegExp(`(?:🏁|:checkered_flag:) \\*Week ${week} parlay: (?:HIT|MISS)\\*`).test(String(text || ""));
@@ -193,7 +193,7 @@ export const sameText = (a, b) => {
 };
 
 export const renderResults = (r) => {
-  const c = r.counts, bits = [`${c.hit} ✅`, c.miss && `${c.miss} ❌${r.breakers.length ? ` (💥 ${r.breakers.map((l) => l.team).join(" & ")})` : ""}`, c.push && `${c.push} ➖`, c.pending && `${c.pending} ⏳`, c.manual && `${c.manual} ❓`].filter(Boolean);
+  const c = r.counts, bits = [`${c.hit} ✅`, c.miss && `${c.miss} ❌${r.breakers.length ? ` (💥 ${r.breakers.map((l) => l.team).join(" & ")})` : ""}`, c.push && `${c.push} ➖`, c.void && `${c.void} 🚫`, c.pending && `${c.pending} ⏳`, c.manual && `${c.manual} ❓`].filter(Boolean);
   const rows = r.legs.map((l) => `${ICON[l.broke ? "broke" : l.status]} *${l.team}* — ${l.leg} _(${l.note})_${l.broke ? " — *broke the parlay*" : ""}`).join("\n");
   const tail = [];
   if (c.manual) tail.push("_❓ = the bot can't grade it - reply *hit* or *miss* if it decides the parlay._");

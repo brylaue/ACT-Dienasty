@@ -41,7 +41,8 @@ import { reopenWeek } from "../src/lib/server/parlayReopen.js";
 import { LOCK_LEAD_MS, analyzeLeg, evaluateWeek, fetchSlate, lockTime, parseSlate, playerNameOf, priceLegs, resolvePlayerTeam } from "../src/lib/server/parlaySlate.js";
 import { pricePropLegs, pricesFromBoard } from "../src/lib/server/parlayProps.js";
 import { renderRoast } from "../src/lib/server/parlayRoast.js";
-import { fetchBox, isDstTdLeg, gradeSlip, isResultsPost, isVerdictPost, breakersFromResults, parseBox, parseSlipNotice, renderResults, renderVerdict, sameText } from "../src/lib/server/parlayGrade.js";
+import { buildLedger, rankTeams, renderWeekLedger } from "../src/lib/server/parlayLedger.js";
+import { fetchBox, findPlayer, isDstTdLeg, gradeSlip, isResultsPost, isVerdictPost, breakersFromResults, parseBox, parseSlipNotice, renderResults, renderVerdict, sameText } from "../src/lib/server/parlayGrade.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MODE = process.argv[2];
@@ -489,11 +490,14 @@ const gradeSlips = async () => {
     cursor = d.response_metadata?.next_cursor;
     if (!cursor || !d.has_more) break;
   }
+  const weeksSeen = []; // { week, notice, results } for the recap
   for (const notice of msgs.filter((m) => m.bot_id && /Week \d+ legs are locked/i.test(m.text || ""))) {
     const slip = parseSlipNotice(notice.text);
     if (!slip?.legs.length) continue;
     const thread = notice.reply_count || DRY ? ((await slackGet("conversations.replies", { channel: channelID, ts: notice.ts, limit: 200 }).catch(() => ({}))).messages || []).filter((r) => r.ts !== notice.ts) : [];
     const prevResults = thread.find((x) => x.bot_id && isResultsPost(x.text, slip.week));
+    const seen = { week: slip.week, notice, results: prevResults?.text || null };
+    weeksSeen.push(seen);
     const verdictPosted = thread.some((r) => r.bot_id && isVerdictPost(r.text, slip.week));
     // once called, the results post still fills in the legs that were pending at the call (Week 10 froze with 4 ⏳);
     // it stops when nothing is pending any more
@@ -515,14 +519,49 @@ const gradeSlips = async () => {
       boxes[g.id] = DRY ? (espnFile(`summary-${g.id}.json`) ? parseBox(espnFile(`summary-${g.id}.json`)) : null) : await fetchBox(g.id);
     }
     const prev = prevResults;
-    const r = gradeSlip(slip, wk, { boxes, playerTeams, breakers: breakersFromResults(prev?.text) }); // whoever was named as breaking it first stays named
+    let r = gradeSlip(slip, wk, { boxes, playerTeams, breakers: breakersFromResults(prev?.text) }); // whoever was named as breaking it first stays named
+    // "didn't play" may just mean we looked in the wrong game (James Cook was filed under LAC): search every box score before voiding
+    const unseen = r.legs.filter((l) => l.unseen);
+    if (unseen.length) {
+      for (const g of wk.games) if (g.state !== "pre" && !(g.id in boxes)) boxes[g.id] = DRY ? (espnFile(`summary-${g.id}.json`) ? parseBox(espnFile(`summary-${g.id}.json`)) : null) : await fetchBox(g.id);
+      let moved = false;
+      for (const l of unseen) {
+        for (const box of Object.values(boxes)) { const p = box && findPlayer(box, l.unseen); if (p) { playerTeams[l.unseen.toLowerCase()] = p.team; playerCache.set(l.unseen.toLowerCase(), p.team); moved = true; break; } }
+      }
+      if (moved) r = gradeSlip(slip, wk, { boxes, playerTeams, breakers: breakersFromResults(prev?.text) });
+    }
     if (r.counts.pending === r.legs.length) { console.log(`grading week ${slip.week}: nothing has kicked off`); continue; }
     const text = renderResults(r);
+    seen.results = text;
     if (!prev) await slack("chat.postMessage", { channel: channelID, thread_ts: notice.ts, text });
     else if (!sameText(prev.text, text)) await slack("chat.update", { channel: channelID, ts: prev.ts, text });
     const called = thread.some((x) => !x.bot_id && parlayResultFromText(x.text)); // a manager already said hit/miss
     if (r.verdict && !called && !verdictPosted) await slack("chat.postMessage", { channel: channelID, thread_ts: notice.ts, reply_broadcast: Number(notice.ts) * 1000 >= recentMs, text: renderVerdict(r) });
     console.log(`graded week ${slip.week}: ${r.counts.hit} hit, ${r.counts.miss} miss, ${r.counts.pending} pending, ${r.counts.manual} manual${r.verdict ? ` → ${r.verdict.toUpperCase()}` : ""}`);
+  }
+  await postRecaps(weeksSeen, msgs).catch((e) => console.log(`recap failed: ${e.message}`));
+};
+
+// once a week's games are all done (the Tuesday after the lock), one channel post: what hit, what didn't,
+// and the season leg leaderboard. Hand grades in static/data/parlay-ledger.json fill in what the bot couldn't call.
+const nextTuesday6am = (ms) => { const d = new Date(new Date(ms).toLocaleString("en-US", { timeZone: "America/New_York" })); const add = (2 - d.getDay() + 7) % 7 || 7; return epochFromET(d.getFullYear(), d.getMonth(), d.getDate() + add, 6); };
+const postRecaps = async (weeksSeen, msgs) => {
+  let hand = {};
+  try { hand = JSON.parse(readFileSync(join(root, "static/data/parlay-ledger.json"), "utf8"))[String(state.season)] || {}; } catch { /* none */ }
+  const ledger = buildLedger(weeksSeen.map((w) => w.results).filter(Boolean), hand);
+  for (const w of weeksSeen) {
+    const due = nextTuesday6am(Number(w.notice.ts) * 1000);
+    if (NOW < due || NOW > due + 3 * 864e5) continue;                                     // the week isn't over, or it's old news
+    if (!w.results || /(?:⏳|:hourglass_flowing_sand:)/.test(w.results)) continue;         // a game is still going
+    if (msgs.some((m) => m.bot_id && new RegExp(`Week ${w.week} recap`).test(m.text || ""))) continue;
+    const body = renderWeekLedger(ledger, w.week).split("\n").slice(1).join("\n");
+    const legs = ledger.weeks[w.week] || [];
+    const hits = legs.filter((l) => l.status === "hit").length, misses = legs.filter((l) => l.status === "miss").length;
+    const top = rankTeams(ledger).filter((t) => t.hit + t.miss >= 3).slice(0, 3).map((t, i) => `${["🥇", "🥈", "🥉"][i]} ${t.team} ${t.hit}-${t.miss}`).join(" · ");
+    const verdict = misses ? "parlay *MISS*" : legs.length && hits === legs.length ? "parlay *HIT* 🎉" : "parlay unsettled";
+    const text = `📊 *Week ${w.week} recap* — ${hits} of ${legs.length} legs hit · ${verdict}\n${body}${top ? `\n_Season leg leaders: ${top}. Ask me "what's everyone's record?" for the full table._` : ""}`;
+    await slack("chat.postMessage", { channel: channelID, text });
+    console.log(`posted week ${w.week} recap`);
   }
 };
 

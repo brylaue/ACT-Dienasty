@@ -48,7 +48,7 @@ export const needsContext = (text, { followUp = false } = {}) => {
    results: the latest "📊 Week N results" post text, or null
    names:   { slackUserId: "Team" } is enough - teamOfUser covers it
 */
-export const buildBrief = ({ ctx, asker, thread = [], recent = [], record = null, results = null, nowMs = Date.now(), selfUserId = null }) => {
+export const buildBrief = ({ ctx, asker, thread = [], recent = [], record = null, results = null, ledger = null, nowMs = Date.now(), selfUserId = null }) => {
   const out = [];
   const who = (m) => (m.bot_id || (selfUserId && m.user === selfUserId) ? "Parlay Builder (you)" : ctx.teamOfUser?.(m.user) ? `${ctx.teamOfUser(m.user)} manager` : "a league member");
   out.push(`Now: ${etFull(nowMs)}.`);
@@ -69,6 +69,7 @@ export const buildBrief = ({ ctx, asker, thread = [], recent = [], record = null
   }
   if (record?.byWeek?.length) out.push(`Season parlay record: ${record.wins}-${record.losses}${record.pending ? ` (${record.pending} unreported)` : ""}. By week: ${record.byWeek.map((w) => `Wk ${w.week} ${w.result || "?"}`).join(", ")}.`);
   if (results) out.push(`Latest grading post:\n${clip(results, 900)}`);
+  if (ledger) out.push(`Season leg ledger - each team's own leg every week, graded (use it for anyone's record, "if they only bet their own leg" questions, who hit what):\n${ledger}`);
   out.push(`Asker: ${asker || "a league member"}.`);
   if (thread.length) out.push(`This thread so far (oldest first):\n${thread.slice(-12).map((m) => `${who(m)}: ${clip(m.text, 300)}`).join("\n")}`);
   const chatter = recent.filter((m) => !m.bot_id).slice(0, 8).reverse();

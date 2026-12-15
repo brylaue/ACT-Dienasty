@@ -31,6 +31,7 @@ import { PARLAY_RULES, addressedToBot, answerParlayQuestion, boardUnchanged, cle
 import { reopenWeek } from "#lib/server/parlayReopen.js";
 import { renderRoast, roastIntent } from "#lib/server/parlayRoast.js";
 import { CHAT_SYSTEM, buildBrief, isFollowUp, needsContext } from "#lib/server/parlayChat.js";
+import { buildLedger, ledgerBrief, ledgerIntent, renderLedger, renderTeamLedger, renderWeekLedger } from "#lib/server/parlayLedger.js";
 import { pricePropLegs, pricesFromBoard } from "#lib/server/parlayProps.js";
 import { LOCK_LEAD_MS, analyzeLeg, evaluateWeek, fetchSlate, priceLegs } from "#lib/server/parlaySlate.js";
 
@@ -224,8 +225,10 @@ const reopen = async (ctx) => {
 };
 
 // season parlay record (only fetched when someone asks for it)
+// the NFL season a date belongs to (Jan/Feb playoffs are last year's season)
+const seasonOf = (d = new Date()) => (d.getUTCMonth() < 6 ? d.getUTCFullYear() - 1 : d.getUTCFullYear());
 const loadRecord = async (ctx) => {
-  const oldest = String(Math.floor(Date.UTC(new Date().getFullYear(), 8, 1) / 1000)); // Sep 1
+  const oldest = String(Math.floor(Date.UTC(seasonOf(), 8, 1) / 1000)); // Sep 1
   const messages = [];
   for (let cursor = ""; ;) {
     const d = await slackGet("conversations.history", { channel: ctx.channel, oldest, limit: 200, cursor });
@@ -240,8 +243,15 @@ const loadRecord = async (ctx) => {
       repliesByTs[m.ts] = (d.messages || []).filter((r) => r.ts !== m.ts);
     }
   }
-  const results = Object.values(repliesByTs).flat().filter((r) => r.bot_id && /^(?:📊|:bar_chart:) \*Week \d+ results\*/.test(r.text || "")).sort((a, b) => Number(b.ts) - Number(a.ts))[0]?.text || null;
-  return { ...seasonRecord({ messages, teamOfUser: ctx.teamOfUser, repliesByTs, seed: managers.seedResults?.[String(new Date().getFullYear())] || {} }), results };
+  const resultsPosts = Object.values(repliesByTs).flat().filter((r) => r.bot_id && /^(?:📊|:bar_chart:) \*Week \d+ results\*/.test(r.text || "")).sort((a, b) => Number(a.ts) - Number(b.ts));
+  const results = resultsPosts[resultsPosts.length - 1]?.text || null;
+  return { ...seasonRecord({ messages, teamOfUser: ctx.teamOfUser, repliesByTs, seed: managers.seedResults?.[String(seasonOf())] || {} }), results, resultsPosts: resultsPosts.map((r) => r.text) };
+};
+// every team's leg, every week, graded: results posts + hand grades (static/data/parlay-ledger.json)
+const loadLedger = async (ctx, origin, rec = null) => {
+  rec ||= await loadRecord(ctx);
+  const hand = await fetch(`${origin}/data/parlay-ledger.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  return buildLedger(rec.resultsPosts || [], hand[String(seasonOf())] || {});
 };
 
 const refreshBoard = async (selfUserId, ctx) => {
@@ -325,6 +335,16 @@ const respond = async (ev, selfUserId, ctx, origin, thread = [], followUp = fals
     return how;
   }
 
+  // leg records: "each person's betting record", "was I the best bettor?", "what hit in Week 12?"
+  const li = ledgerIntent(question, { allTeams: ctx.allTeams, askerTeam: ctx.teamOfUser(ev.user), currentWeek: ctx.header?.week ?? null });
+  if (li && !followUp) {
+    const ledger = await loadLedger(ctx, origin).catch((e) => { console.log(`parlay events: ledger failed: ${e.message}`); return null; });
+    if (ledger) {
+      const out = li.kind === "team" ? renderTeamLedger(ledger, li.team) : li.kind === "week" ? renderWeekLedger(ledger, li.week) : renderLedger(ledger, { allTeams: ctx.allTeams, season: String(seasonOf()) });
+      await slack("chat.postMessage", { channel: ctx.channel, thread_ts: ev.thread_ts || ev.ts, text: out });
+      return `answered (ledger: ${li.kind})`;
+    }
+  }
   // "who's the dumbest owner in the league?" - a roast with receipts from the site's baked data
   const roast = unsure && !followUp ? roastIntent(question) : null;
   if (roast) {
@@ -342,7 +362,8 @@ const respond = async (ev, selfUserId, ctx, origin, thread = [], followUp = fals
   // rules engine didn't recognise: Claude with the whole brief (board, thread, season, recent chat)
   if (unsure || needsContext(question, { followUp })) {
     const rec = await loadRecord(ctx).catch(() => null);
-    const brief = buildBrief({ ctx, asker: ctx.teamOfUser(ev.user) ? `the ${ctx.teamOfUser(ev.user)} manager` : null, thread, recent: ctx.messages || [], record: rec, results: rec?.results || null, selfUserId });
+    const ledger = rec ? await loadLedger(ctx, origin, rec).catch(() => null) : null;
+    const brief = buildBrief({ ctx, asker: ctx.teamOfUser(ev.user) ? `the ${ctx.teamOfUser(ev.user)} manager` : null, thread, recent: ctx.messages || [], record: rec, results: rec?.results || null, ledger: ledger ? ledgerBrief(ledger) : null, selfUserId });
     const ai = await aiAnswer(question, brief, unsure ? null : a.text).catch((e) => { console.log(`parlay events: ai failed: ${e.message}`); return null; });
     if (ai) { text = ai; how = followUp ? "answered (ai, follow-up)" : "answered (ai)"; }
   }

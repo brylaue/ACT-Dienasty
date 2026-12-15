@@ -154,5 +154,30 @@ check("grading: a manager already said miss → results posted, no second verdic
   check("props: no key → n/a as before, no API calls", out, ["Garrett Wilson anytime TD (n/a)"], ["odds api GET"]);
 }
 
+// ── the weekly recap: the Tuesday after the lock, one channel post of what hit and what didn't ──
+{
+  const res = { ts: "1793035092.619539", bot_id: "B0", user: "U0C3B7QEC9M", thread_ts: "1792947149.517629", text: ":bar_chart: *Week 7 results* · 3 :white_check_mark: · 3 :x: (:boom: Title Chase &amp; Dirty Birds) · parlay *MISS*\n:boom: *Title Chase* — Derrick Henry 2+ touchdowns _(0 TDs)_ — *broke the parlay*\n:x: *Immigrants* — Gibbs anytime TD _(0 TDs)_\n:white_check_mark: *Crab Boilers* — Kyren Williams anytime td _(1 TD)_\n:white_check_mark: *The 5th Rounders* — Jared Goff, two passing touchdowns _(2 passing TDs)_\n:white_check_mark: *Risky Business* — Vikings ML #SKOL _(IND 10-16 MIN, final)_\n:boom: *Dirty Birds* — Justin Jefferson anytime TD _(0 TDs)_ — *broke the parlay*" };
+  const verdict = { ts: "1793035092.808349", bot_id: "B0", user: "U0C3B7QEC9M", thread_ts: "1792947149.517629", text: ":checkered_flag: *Week 7 parlay: MISS* — :boom: Broken by *Title Chase*" };
+  out = run("tick", "2026-10-27T15:00:00Z", w7File([res, verdict]), { env: { ...gradeEnv, PARLAY_TEST_WEEK: "8" } }); // Tue 11am ET
+  check("Tuesday after the week: a recap goes to the channel - what hit, what missed, leaders", out, ["📊 *Week 7 recap* — 3 of 6 legs hit · parlay *MISS*", "✅ *Hit*", "• *Crab Boilers* — Kyren Williams anytime td _(1 TD)_", "❌ *Missed*", "💥 broke it", "posted week 7 recap"], ["Week 7 results*"]);
+  out = run("tick", "2026-10-26T18:00:00Z", w7File([res, verdict]), { env: { ...gradeEnv, PARLAY_TEST_WEEK: "7" } }); // Mon 2pm ET - MNF still to come
+  check("…but not before the week is over", out, [], ["Week 7 recap"]);
+  const withRecap = JSON.parse(readFileSync(join(gw, "channel.json"), "utf8"));
+  withRecap.messages.unshift({ ts: "1793124000.000100", bot_id: "B0", user: "U0C3B7QEC9M", text: ":bar_chart: *Week 7 recap* — 3 of 6 legs hit" });
+  const wrf = join(tmp, "w7-recapped.json"); writeFileSync(wrf, JSON.stringify({ ...withRecap, replies: [res, verdict] }));
+  out = run("tick", "2026-10-27T16:00:00Z", wrf, { env: { ...gradeEnv, PARLAY_TEST_WEEK: "8" } });
+  check("…and only once", out, [], ["posted week 7 recap"]);
+}
+
+// ── a player filed under the wrong team (James Cook → LAC) is found in the right box score, not voided ──
+{
+  const ch = JSON.parse(readFileSync(join(gw, "channel.json"), "utf8"));
+  ch.messages[0].text = ":lock: *Week 7 legs are locked* — 1/12 in.\n• *Immigrants* — Jameson Williams 2+ TDs (n/a)";
+  const f = join(tmp, "w7-wrongteam.json"); writeFileSync(f, JSON.stringify({ ...ch, replies: [] }));
+  const pl = join(tmp, "players-wrong.json"); writeFileSync(pl, JSON.stringify({ "jameson williams": "MIN" }));
+  out = run("tick", "2026-10-26T13:00:00Z", f, { env: { ...gradeEnv, PARLAY_TEST_PLAYERS: pl, PARLAY_TEST_WEEK: "7" } });
+  check("wrong team on file → searched every box, graded HIT (2 TDs), not 'didn't play'", out, ["✅ *Immigrants* — Jameson Williams 2+ TDs _(2 TDs)_"], ["didn't play"]);
+}
+
 console.log(`parlay-bot scenarios: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

@@ -1,0 +1,157 @@
+{
+ "_about": "Hand grades for the Parlay Builder leg ledger (src/lib/server/parlayLedger.js): legs the bot couldn't settle (❓) and weeks before it graded anything. Checked against ESPN box scores. An entry wins over the bot's results post for that team that week.",
+ "2026": {
+  "2": {
+   "Risky Business": {
+    "status": "hit",
+    "note": "CAR 34-3 ATL",
+    "leg": "Panthers ML"
+   },
+   "Immigrants": {
+    "status": "hit",
+    "note": "1 TD",
+    "leg": "Christian Watson anytime TD"
+   },
+   "Crab Boilers": {
+    "status": "miss",
+    "note": "0 TDs",
+    "leg": "Harold Fannin anytime TD",
+    "broke": true
+   },
+   "Title Chase": {
+    "status": "miss",
+    "note": "NO 24-17 BAL",
+    "leg": "Ravens ML"
+   },
+   "The 5th Rounders": {
+    "status": "miss",
+    "note": "LAR 28-6, lost by 22",
+    "leg": "Giants +7.5"
+   },
+   "The Maniacs": {
+    "status": "miss",
+    "note": "CLE 23-19 TB at TB -8.5",
+    "leg": "Bucs to cover",
+    "broke": true
+   }
+  },
+  "3": {
+   "The Maniacs": {
+    "status": "hit",
+    "note": "BUF 24-16 at BUF -7",
+    "leg": "Buffalo to cover against the Chargers"
+   },
+   "Title Chase": {
+    "status": "hit",
+    "note": "1 TD",
+    "leg": "Garrett Wilson anytime TD"
+   },
+   "Immigrants": {
+    "status": "miss",
+    "note": "0 TDs (137 yds)",
+    "leg": "Davante Adams anytime TD"
+   },
+   "Crab Boilers": {
+    "status": "hit",
+    "note": "2 TDs",
+    "leg": "Fannin anytime td"
+   },
+   "swillke": {
+    "status": "miss",
+    "note": "0 TDs (194 yds)",
+    "leg": "Drake London anytime td",
+    "broke": true
+   },
+   "The 5th Rounders": {
+    "status": "hit",
+    "note": "2 TDs",
+    "leg": "Derrick Henry anytime td"
+   },
+   "Risky Business": {
+    "status": "hit",
+    "note": "MIN 23-16 TB",
+    "leg": "Vikings ML"
+   }
+  },
+  "4": {
+   "Crab Boilers": {
+    "status": "hit",
+    "note": "1 TD"
+   },
+   "Dirty Birds": {
+    "status": "miss",
+    "note": "CAR 32-26 at DET -3.5"
+   }
+  },
+  "5": {
+   "Immigrants": {
+    "status": "miss",
+    "note": "0 TDs"
+   },
+   "Risky Business": {
+    "status": "void",
+    "note": "didn't play"
+   }
+  },
+  "6": {
+   "Risky Business": {
+    "status": "hit",
+    "note": "281 passing yds"
+   },
+   "Crab Boilers": {
+    "status": "manual",
+    "note": "no number on the line - 97 yds"
+   }
+  },
+  "8": {
+   "Crab Boilers": {
+    "status": "manual",
+    "note": "no number on the line - 54 yds"
+   }
+  },
+  "9": {
+   "Title Chase": {
+    "status": "hit",
+    "note": "1 TD"
+   },
+   "The 5th Rounders": {
+    "status": "miss",
+    "note": "1 passing TD"
+   },
+   "Dirty Birds": {
+    "status": "hit",
+    "note": "1 TD"
+   },
+   "Crab Boilers": {
+    "status": "manual",
+    "note": "no number on the line - 23 yds"
+   }
+  },
+  "12": {
+   "The Maniacs": {
+    "status": "void",
+    "note": "didn't play"
+   }
+  },
+  "13": {
+   "Immigrants": {
+    "status": "hit",
+    "note": "1 TD"
+   },
+   "Risky Business": {
+    "status": "miss",
+    "note": "2 catches, 32 yds, 0 TDs"
+   }
+  },
+  "14": {
+   "Title Chase": {
+    "status": "hit",
+    "note": "15-yd catch on MIN's first drive"
+   },
+   "Immigrants": {
+    "status": "hit",
+    "note": "2 TDs"
+   }
+  }
+ }
+}

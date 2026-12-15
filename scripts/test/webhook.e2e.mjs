@@ -176,6 +176,23 @@ try {
     });
   }
 
+  // ── leg records (Dec 15: Tim asked for everyone's record and got "I do parlays, not stats") ──
+  {
+    const LOCK = { ts: "1790310000.000100", user: SELF, bot_id: "B1", reply_count: 1, text: ":lock: *Week 10 legs are locked* — 2/12 in.\n• *The Maniacs* — Bengals ML (-192)\n• *Crab Boilers* — Dylan Sampson over 3.5 receptions (+119)" };
+    const RES = { ts: "1790310000.000200", user: SELF, bot_id: "B1", thread_ts: LOCK.ts, text: ":bar_chart: *Week 10 results* · 2 :white_check_mark: · parlay *HIT*\n:white_check_mark: *The Maniacs* — Bengals ML _(PIT 18-38 CIN, final)_\n:white_check_mark: *Crab Boilers* — Dylan Sampson over 3.5 receptions _(4 catches)_" };
+    setState([LOCK, ...BASE], { replies: [RES], aiText: "should not be used" });
+    await t("'@bot I want to know each persons individual betting record' → the league leg table, no AI", async () => {
+      await post(msg(TIM, `<@${SELF}> I want to know each persons individual betting record`, { ts: "1790310000.000300" }));
+      const r = replies()[0]?.body.text || "";
+      return /^📒 \*\d{4} leg records\*/.test(r) && /\*Crab Boilers\* — \d+-\d+/.test(r) && !calls().some((c) => c.method === "anthropic.messages");
+    });
+    setState([LOCK, ...BASE], { replies: [RES] });
+    await t("'@bot what's my record?' → the asker's team, week by week", async () => {
+      await post(msg(TIM, `<@${SELF}> what's my record?`, { ts: "1790310000.000400" }));
+      return /^📒 \*Crab Boilers\* — /.test(replies()[0]?.body.text || "") && /Wk 10 — Dylan Sampson/.test(replies()[0]?.body.text || "");
+    });
+  }
+
   // ── a leg that can't be played: Bills on a bye ──
   const BYE_NOW = { ...BYE_MSG, ts: "1790199000.000100" }; // the Maniacs, "Buffalo to cover against the Chargers"
   setState([BYE_NOW, ...BASE]);
